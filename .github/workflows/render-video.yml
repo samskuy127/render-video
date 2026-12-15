@@ -1,0 +1,60 @@
+name: Render Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      preset:
+        description: "Preset render"
+        required: true
+        default: "reel-1080x1920"
+        type: choice
+        options:
+          - reel-1080x1920
+          - landscape-1920x1080
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Ambil berkas repo
+        uses: actions/checkout@v4
+
+      - name: Pasang FFmpeg dan font
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Render semua video di folder input
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p output
+          shopt -s nullglob
+          files=(input/*.mp4 input/*.mov input/*.webm)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "Tidak ada video di folder input."
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            base="$(basename "$f")"
+            name="${base%.*}"
+            if [ "${{ inputs.preset }}" = "landscape-1920x1080" ]; then
+              vf="scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:white,fps=30"
+            else
+              vf="scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:white,fps=30"
+            fi
+            ffmpeg -y -i "$f" -vf "$vf" -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -c:a aac -b:a 160k -movflags +faststart "output/${name}-render.mp4"
+            ffprobe -v error -show_entries stream=codec_name,width,height -show_entries format=duration,size -of default=noprint_wrappers=1 "output/${name}-render.mp4"
+          done
+
+      - name: Unggah hasil render
+        uses: actions/upload-artifact@v4
+        with:
+          name: hasil-render-video
+          path: output/*.mp4
+          retention-days: 7
+          if-no-files-found: error
