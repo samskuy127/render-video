@@ -1,0 +1,62 @@
+name: Render Lanternlight Tales 005
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/render-lanternlight-005.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: render-lanternlight-005
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Download render package
+        run: |
+          curl -fL -o paket.zip "https://muse.ai/files/1497332000133583/1743755393765906/rkexmu7bjg8unrr4ljmyyrxd/lanternlight-005-paket.zip"
+          ls -lh paket.zip
+          unzip -q paket.zip
+          ls render-github
+
+      - name: Install FFmpeg and Python deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python3 -m pip install --upgrade pip
+          python3 -m pip install pillow numpy
+          ffmpeg -version | head -1
+
+      - name: Render final MP4
+        working-directory: render-github
+        run: |
+          python3 render.py --output lanternlight-tales-clockmaker.mp4
+          ls -lh lanternlight-tales-clockmaker.mp4 report.txt
+          cat report.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lanternlight-tales-005
+          path: |
+            render-github/lanternlight-tales-clockmaker.mp4
+            render-github/report.txt
+          retention-days: 30
+
+      - name: Publish GitHub Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="lanternlight-005-${{ github.run_number }}"
+          gh release create "$TAG" \
+            render-github/lanternlight-tales-clockmaker.mp4 \
+            render-github/report.txt \
+            --repo "${{ github.repository }}" \
+            --title "Lanternlight Tales 005 render $TAG" \
+            --notes "Final render of The Clockmaker Who Wound the Village Clock (1920x1080, H.264+AAC). See report.txt for ffprobe and loudness."
